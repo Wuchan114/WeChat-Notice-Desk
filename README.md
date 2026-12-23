@@ -1,6 +1,10 @@
 # WeChat Notice Desk
 
+本项目目前还处在测试阶段，且全部由AI生成，可能还会有很多问题。欢迎大家提供使用反馈。
+
 一个本地优先的微信群通知整理工具：通过 [WeChatDataAnalysis](https://github.com/LifeArchiveProject/WeChatDataAnalysis) 的现有能力刷新并读取本机微信明文快照，用 DeepSeek 总结、分类并提取待办与日程，最后整理到本地日历并可导出 `.ics`。
+
+## 注意，本项目不包含WeChatDataAnalysis的源码，若要使用必须同步下载WeChatDataAnalysis
 
 > 非腾讯官方项目，与微信、腾讯及 WeChatDataAnalysis 均无隶属或合作关系。请只处理你本人合法持有或已取得明确授权的数据。
 
