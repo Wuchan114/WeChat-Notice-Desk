@@ -4,6 +4,7 @@ from tests.conftest import NOW, FakeAnalyzer, FakeSource, make_config, wcda_mess
 from wechat_notice.calendar_service import CalendarService
 from wechat_notice.db import Database
 from wechat_notice.llm import AnalysisResult, LLMAnalysisError, LLMUsage, NoticeDraft
+from wechat_notice.source import normalize_message
 from wechat_notice.sync_service import SyncService
 
 
@@ -208,6 +209,26 @@ def test_sync_without_enabled_groups_is_a_clean_noop(sync_service: SyncService, 
     assert run["notices_created"] == 0
     assert any("还没有启用任何群" in note for note in run["details"]["notes"])
     assert db.get_counts()["notices_total"] == 0
+
+
+def test_pending_counter_excludes_disabled_groups(db: Database):
+    group_id = _enable(db)
+    db.upsert_raw_messages(
+        group_id,
+        [normalize_message(wcda_message(9, "等待分析的一条通知", NOW - 10))],
+    )
+    assert db.pending_message_count() == 1
+    assert db.get_counts()["pending_messages"] == 1
+
+    db.set_group_enabled(group_id, False)
+    # The raw message remains queued if the group is re-enabled, but it is not
+    # waiting for the next DeepSeek run while its group is disabled.
+    assert db.pending_message_count() == 1
+    assert db.get_counts()["pending_messages"] == 0
+    assert db.get_group(group_id)["pending_count"] == 1
+
+    db.set_group_enabled(group_id, True)
+    assert db.get_counts()["pending_messages"] == 1
 
 
 def test_sync_refreshes_snapshot_before_fetch_and_skips_stale_snapshot_on_refresh_failure(

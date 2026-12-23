@@ -805,7 +805,9 @@ class Database:
                 "SELECT COUNT(*) AS enabled FROM groups WHERE enabled = 1"
             ).fetchone()
             pending = conn.execute(
-                "SELECT COUNT(*) AS n FROM raw_messages WHERE analysis_state = 'pending'"
+                "SELECT COUNT(*) AS n FROM raw_messages rm "
+                "JOIN groups g ON g.id = rm.group_id "
+                "WHERE rm.analysis_state = 'pending' AND g.enabled = 1"
             ).fetchone()
         return {
             "notices_total": int(notice["total"] or 0) if notice else 0,
