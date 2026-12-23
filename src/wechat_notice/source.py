@@ -1,8 +1,9 @@
-"""Read-only adapter for the local WeChatDataAnalysis HTTP API.
+"""Adapter for the local WeChatDataAnalysis HTTP API.
 
-This module intentionally never touches WeChat processes, memory, keys or
-encrypted databases. It only calls the loopback HTTP API that the companion
-decryption tool exposes after a snapshot has been produced.
+This module never touches WeChat processes, memory or encrypted databases and
+never extracts keys itself. To refresh a snapshot it asks WeChatDataAnalysis
+to use the database key that the companion tool already saved, then reads the
+new snapshot through the same loopback API.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import httpx
 
 
 class SourceError(RuntimeError):
-    """Base error for the read-only WeChat data source."""
+    """Base error for the WeChat data source adapter."""
 
 
 class SourceUnavailable(SourceError):
@@ -33,6 +34,7 @@ class SourceAccount:
     id: str
     label: str
     is_default: bool = False
+    db_storage_path: str = ""
 
 
 @dataclass(slots=True)
@@ -40,7 +42,8 @@ class SourceGroup:
     conversation_id: str
     name: str
     is_enterprise_group: bool = False
-    last_message_time: int = 0
+    last_message_time: str = ""
+    is_top: bool = False
 
 
 @dataclass(slots=True)
@@ -48,6 +51,16 @@ class SourceMessagePage:
     messages: list[dict[str, Any]]
     has_more: bool
     source: str
+
+
+@dataclass(slots=True)
+class SnapshotRefreshResult:
+    status: str
+    total_databases: int = 0
+    success_count: int = 0
+    failure_count: int = 0
+    diagnostic_warning_count: int = 0
+    message: str = ""
 
 
 # Plain group messages and common structured cards are cheap to analyze.
@@ -198,11 +211,13 @@ class WeChatDataSource:
         base_url: str,
         *,
         timeout: float = 60.0,
+        refresh_timeout: float = 600.0,
         transport: httpx.BaseTransport | None = None,
         page_size: int = 200,
     ) -> None:
         self.base_url = str(base_url or "").rstrip("/")
         self.page_size = int(page_size)
+        self.refresh_timeout = float(refresh_timeout)
         self._client = httpx.Client(
             base_url=self.base_url,
             timeout=httpx.Timeout(timeout, connect=5.0),
@@ -220,9 +235,13 @@ class WeChatDataSource:
         *,
         params: dict[str, Any] | None = None,
         json_body: dict[str, Any] | None = None,
+        timeout: float | None = None,
     ) -> Any:
         try:
-            response = self._client.request(method, path, params=params, json=json_body)
+            request_kwargs: dict[str, Any] = {"params": params, "json": json_body}
+            if timeout is not None:
+                request_kwargs["timeout"] = httpx.Timeout(timeout, connect=5.0)
+            response = self._client.request(method, path, **request_kwargs)
         except httpx.TimeoutException as exc:
             raise SourceUnavailable(
                 "读取本地微信数据接口超时，请确认 WeChatDataAnalysis 正在运行。"
@@ -277,8 +296,95 @@ class WeChatDataSource:
             )
             if not label:
                 label = f"微信账号 {len(accounts) + 1}"
-            accounts.append(SourceAccount(id=aid, label=label, is_default=aid == default))
+            db_storage_path = (
+                _safe_str(info.get("dataSourcePath"))
+                or _safe_str(info.get("dbStoragePath"))
+                or _safe_str(info.get("path"))
+            )
+            accounts.append(
+                SourceAccount(
+                    id=aid,
+                    label=label,
+                    is_default=aid == default,
+                    db_storage_path=db_storage_path,
+                )
+            )
         return accounts
+
+    def refresh_snapshot(self, account_id: str) -> SnapshotRefreshResult:
+        """Ask WeChatDataAnalysis to refresh its decrypted snapshot.
+
+        We do not extract keys ourselves. We read the key that the companion
+        tool already saved for this account and hand it straight back to that
+        same tool's existing ``/api/decrypt`` endpoint. The key is never
+        logged, stored by this application, or returned to the browser.
+        """
+
+        accounts_payload = self._request("GET", "/api/chat/accounts")
+        info = None
+        for item in accounts_payload.get("accountInfos") or []:
+            if isinstance(item, dict) and _safe_str(item.get("account")) == account_id:
+                info = item
+                break
+        if info is None:
+            raise SourceRequestError("WeChatDataAnalysis 中找不到要刷新的微信账号。")
+        db_storage_path = (
+            _safe_str(info.get("dataSourcePath"))
+            or _safe_str(info.get("dbStoragePath"))
+            or _safe_str(info.get("path"))
+        )
+        if not db_storage_path:
+            raise SourceError(
+                "WeChatDataAnalysis 没有提供该账号的数据库路径，无法刷新快照。"
+                "请先在 WeChatDataAnalysis 中完成一次解密。"
+            )
+
+        keys_payload = self._request(
+            "GET",
+            "/api/keys",
+            params={"account": account_id, "db_storage_path": db_storage_path},
+        )
+        keys = keys_payload.get("keys") if isinstance(keys_payload, dict) else None
+        saved_key = _safe_str((keys or {}).get("db_key"))
+        if not saved_key:
+            raise SourceError(
+                "WeChatDataAnalysis 尚未保存该账号的数据库密钥，无法自动刷新快照。"
+                "请先在 WeChatDataAnalysis 中完成一次解密并保存密钥，再重试同步。"
+            )
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", saved_key):
+            raise SourceError("WeChatDataAnalysis 保存的数据库密钥格式不可用，请在原工具中重新获取或解密。")
+
+        try:
+            payload = self._request(
+                "POST",
+                "/api/decrypt",
+                json_body={"key": saved_key, "db_storage_path": db_storage_path},
+                timeout=self.refresh_timeout,
+            )
+        finally:
+            # Only a transient local variable. Drop the reference as soon as
+            # the request finishes; this application never persists it.
+            del saved_key
+
+        if not isinstance(payload, dict):
+            raise SourceRequestError("WeChatDataAnalysis 的刷新响应格式异常。")
+        status = _safe_str(payload.get("status"))
+        total = _safe_int(payload.get("total_databases"))
+        success = _safe_int(payload.get("success_count"))
+        failure = _safe_int(payload.get("failure_count"))
+        warnings = _safe_int(payload.get("diagnostic_warning_count"))
+        message = _safe_str(payload.get("message"))
+        if status != "completed" or success <= 0 or failure > 0:
+            detail = message or f"成功 {success}/{total} 个数据库"
+            raise SourceError(f"刷新微信快照未完全成功：{detail[:300]}")
+        return SnapshotRefreshResult(
+            status="refreshed",
+            total_databases=total,
+            success_count=success,
+            failure_count=failure,
+            diagnostic_warning_count=warnings,
+            message=message,
+        )
 
     def list_groups(self, account_id: str) -> list[SourceGroup]:
         payload = self._request(
@@ -294,6 +400,9 @@ class WeChatDataSource:
         if not isinstance(payload, dict) or payload.get("status") not in {"success", "ok"}:
             raise SourceRequestError("读取会话列表失败。")
         groups: list[SourceGroup] = []
+        # Preserve the API order. WeChatDataAnalysis reads session.db in the
+        # same order as the WeChat desktop chat list (pinned first, then most
+        # recent activity). Do not re-sort by time or name here.
         for session in payload.get("sessions") or []:
             if not isinstance(session, dict):
                 continue
@@ -307,10 +416,10 @@ class WeChatDataSource:
                     conversation_id=username,
                     name=name,
                     is_enterprise_group=bool(session.get("isEnterpriseGroup")),
-                    last_message_time=_safe_int(session.get("lastMessageTime")),
+                    last_message_time=_safe_str(session.get("lastMessageTime")),
+                    is_top=bool(session.get("isTop")),
                 )
             )
-        groups.sort(key=lambda item: (-item.last_message_time, item.name))
         return groups
 
     def fetch_messages(
@@ -350,4 +459,3 @@ class WeChatDataSource:
             has_more=bool(payload.get("hasMore")),
             source=_safe_str(payload.get("source")) or "decrypted",
         )
-

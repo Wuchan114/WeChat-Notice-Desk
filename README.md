@@ -1,6 +1,6 @@
 # 群通知助手 · WeChat Notice Assistant
 
-一个本地优先的微信群通知整理工具：只读接入 [WeChatDataAnalysis](https://github.com/LifeArchiveProject/WeChatDataAnalysis) 已解密好的本地快照，用 DeepSeek 总结、分类并提取待办与日程，最后整理到本地日历并可导出 `.ics`。
+一个本地优先的微信群通知整理工具：通过 [WeChatDataAnalysis](https://github.com/LifeArchiveProject/WeChatDataAnalysis) 的现有能力刷新并读取本机微信明文快照，用 DeepSeek 总结、分类并提取待办与日程，最后整理到本地日历并可导出 `.ics`。
 
 > 非腾讯官方项目，与微信、腾讯及 WeChatDataAnalysis 均无隶属或合作关系。请只处理你本人合法持有或已取得明确授权的数据。
 
@@ -8,8 +8,9 @@
 
 ## 它能做什么
 
-- **只读指定群聊**：从 WeChatDataAnalysis 的本地接口读取会话与消息；不主动读取未启用的群。
-- **定时 + 手动同步**：默认每 **5 分钟**检查一次最新解密快照，也可以随时点击“立即同步”。
+- **只处理指定群聊**：只保存和分析你主动启用的群的消息，不读取其他聊天。
+- **刷新 + 同步**：默认每 **5 分钟**先让 WeChatDataAnalysis 重新解密刷新快照，再增量同步消息；也可以随时点击“立即同步”。
+- **微信顺序浏览群组**：群组默认沿用微信电脑版会话列表的排列（置顶在前，其次按最近消息），也可以切换为按名称排序。
 - **DeepSeek 结构化整理**：把消息整理成通知卡片，包含标题、摘要、内容类型、重要性、需要采取的行动、时间、地点、来源消息和置信度。
 - **可核对原文**：每张卡片都能展开查看原始消息的发送人、时间与正文。
 - **本地日历**：手动添加、编辑、删除日程；也可以把带明确时间的通知一键加入日程。
@@ -17,24 +18,30 @@
 - **`.ics` 导出**：导出到系统日历或其他支持 iCalendar 的工具，并附带提醒。
 - **本地优先**：业务数据、日志和密钥默认都保存在本机；密钥不会进入 Git，也不会回显到页面。
 
-## 重要边界：这里同步的是“快照”
+## 同步流程
 
-WeChatDataAnalysis 的实时更新组件在本项目中**没有被使用**。本应用只会调用它的只读 HTTP 接口：
+每次自动或手动同步都会按下面的顺序执行：
+
+1. 向 WeChatDataAnalysis 查询账号和数据库路径。
+2. 通过它的 `/api/keys` 读取该工具**已经保存**的数据库密钥。
+3. 把密钥原样交给它的现有 `POST /api/decrypt` 接口，让它刷新该账号的明文快照。
+4. 快照刷新成功后，才通过 `/api/chat/sessions` 和 `/api/chat/messages?source=decrypted` 读取会话与最新消息。
+5. 对新增或发生变化的可分析消息调用 DeepSeek，生成通知卡片并可选地创建日程。
 
 ```text
-GET /api/chat/accounts
-GET /api/chat/sessions
-GET /api/chat/messages?source=decrypted
+GET  /api/chat/accounts          → 账号与数据库路径
+GET  /api/keys                   → 取 WCDA 已保存的密钥（仅内存转发）
+POST /api/decrypt                → 用 WCDA 现有能力刷新明文快照
+GET  /api/chat/sessions          → 会话列表（保持微信会话顺序）
+GET  /api/chat/messages?source=decrypted → 读取最新快照
 ```
 
-因此：
+边界与前提：
 
-- “每 5 分钟同步”指的是每 5 分钟检查 **WeChatDataAnalysis 已经生成的最新明文快照**。
-- 本应用**不会**触发重新解密，也不会读取微信密钥、扫描内存或 Hook 微信进程。
-- 如果 WeChatDataAnalysis 那边的快照没有更新，本应用即使同步也不会出现新消息。需要更新时，请先在 WeChatDataAnalysis 中重新解密/刷新快照，再等待下一次自动同步或手动点击“立即同步”。
-- 实时更新、撤回即时感知等能力不属于第一版的功能承诺。
-
-这样拆分是为了让“通知整理”部分可以独立演进而不过度绑定到非官方的微信读取底层。但使用 WeChatDataAnalysis 本身仍可能涉及平台规则和账号风险，请自行阅读其免责声明并评估。
+- 本项目**不自行提取密钥**，不扫描内存、不 Hook 微信、不修改微信客户端；只把 WeChatDataAnalysis 已保存的密钥短期转交给它自己的接口。密钥不会被本应用写入磁盘或记录到日志。
+- 必须先由 WeChatDataAnalysis 成功完成过一次解密（使其保存该账号的数据库密钥）。若密钥失效、被清空或原工具未运行，刷新会失败；**失败时不会继续读取旧快照冒充同步成功**。
+- WeChatDataAnalysis 的实时推送组件仍未被使用，所以这是“每 5 分钟刷新一次的批处理”，不是秒级实时监听。解密的稳定性仍取决于 WeChatDataAnalysis 本身。
+- 使用 WeChatDataAnalysis 可能涉及平台规则和账号风险，请自行阅读其免责声明并评估。
 
 ## 界面
 
@@ -54,7 +61,7 @@ GET /api/chat/messages?source=decrypted
 
 - Python **3.11+**
 - [uv](https://docs.astral.sh/uv/)（推荐）或普通 `pip`
-- 本机已运行 WeChatDataAnalysis，且它已在 `127.0.0.1:10392` 提供本地 API、完成了一次解密或导入
+- 本机已运行 WeChatDataAnalysis，且它已在 `127.0.0.1:10392` 提供本地 API，并成功完成过一次解密（已保存账号的数据库密钥）
 - 一个 DeepSeek API Key（只在生成摘要时需要；不填也可以同步原文）
 - 推荐使用最新版 Edge / Chrome 浏览器
 
@@ -109,27 +116,30 @@ uv run wechat-notice
 
 ### 4. 首次使用
 
-1. 确保 WeChatDataAnalysis 正在运行且已生成明文快照。
+1. 确保 WeChatDataAnalysis 正在运行，并且已成功完成过一次解密、保存了数据库密钥。
 2. 打开 **群组** 页，搜索并打开你要关注的通知群（白名单）。首次启用会回看最近 `SYNC_BACKFILL_DAYS`（默认 7）天的消息。
 3. 打开 **设置** 页，填入 DeepSeek API Key。Key 只会保存在本机。
-4. 点击右上角 **立即同步**。同步完成后，通知卡片会出现在 **通知收件箱**。
+4. 点击右上角 **立即同步**。它会先刷新 WCDA 快照，再读取并分析新消息。完成后通知卡片会出现在 **通知收件箱**。
 5. 检查卡片摘要。点击 **查看原文** 核对时间和要求；确认无误后可以 **加入日程**、标记完成或忽略。
 6. 在 **日程** 页可以手动新建和编辑安排，也可点击 **导出 .ics** 导入系统日历。
 
-定时同步会在应用启动后每 5 分钟触发一次；即使没有手动操作也会运行（前提是应用与 WeChatDataAnalysis 都保持运行）。
+定时同步会在应用启动后每 5 分钟触发一次：每次都会先刷新快照再同步（前提是应用与 WeChatDataAnalysis 都保持运行）。群组页默认显示微信会话顺序，可用工具栏的“排列”切换为按名称。
 
 ## 工作机制
 
 ```text
-WeChatDataAnalysis（解密/导入后的明文快照）
-        │  只读本地 HTTP API：accounts / sessions / messages?source=decrypted
+WeChatDataAnalysis（本地服务）
+   ├─ /api/keys     取它已保存的账号数据库密钥（只在内存中转发）
+   ├─ /api/decrypt  触发它现有的重新解密能力，刷新明文快照
+   └─ accounts / sessions / messages?source=decrypted
+        │
         ▼
 WeChatDataSource 适配器
         │  规范化、判断哪些消息值得分析
         ▼
 SQLite 本地库（data/app.db）
         │
-        ├─ 每 5 分钟 / 手动同步：增量读取 + 近期窗口回扫（发现编辑）
+        ├─ 每 5 分钟 / 手动：刷新快照 → 增量读取 → 近期窗口回扫
         │
         ▼
 DeepSeek（JSON 输出模式）
@@ -172,6 +182,7 @@ DeepSeek（JSON 输出模式）
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `WCDA_BASE_URL` | `http://127.0.0.1:10392` | WeChatDataAnalysis 本地 API 地址 |
+| `WCDA_REFRESH_TIMEOUT_SECONDS` | `600` | 等待 WCDA 刷新快照的最长时间（秒） |
 | `DEEPSEEK_API_KEY` | 空 | DeepSeek API Key；也可在设置页填写 |
 | `DEEPSEEK_MODEL` | `deepseek-chat` | DeepSeek 模型名 |
 | `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | OpenAI 兼容的 Chat Completions 地址 |
@@ -200,7 +211,7 @@ DeepSeek（JSON 输出模式）
 ## 隐私与安全
 
 - **默认只监听 `127.0.0.1`**。如果改成 `0.0.0.0` 或放到公网，会暴露你的聊天分析结果且当前版本没有登录鉴权；不要这样做。
-- **不接触微信进程、密钥、加密数据库**：适配器只通过 HTTP 调 WeChatDataAnalysis 的本地只读接口。Decryption keys 不在本应用的数据范围内。
+- **不自行提取密钥，但会短期转交 WCDA 已保存的密钥**：同步前调用 WCDA 的 `/api/keys` 取回它已经保存的数据库密钥，只在内存中转发给同一工具的 `/api/decrypt` 接口用于刷新快照；不写盘、不记录日志、不返回给浏览器。本应用不做微信进程扫描、不做 Hook、不直接读加密数据库。
 - **DeepSeek 会收到消息内容**：只发送被选中群里、待分析的必要消息片段。不要启用你不愿意交给云端模型分析的群。请自行查阅 DeepSeek 的数据处理条款。
 - **密钥**：保存到被 `.gitignore` 排除的 `data/local.env`；不会通过 API 返回给前端。若通过环境变量提供，同样不会进入仓库。
 - **日志**：应用日志写入 `data/logs/app.log`，包含群组 id、数量和错误类型，不记录聊天正文或 API Key。httpx 的逐请求 INFO 日志在应用启动时被调低，避免把完整请求 URL 写进日志。
@@ -210,7 +221,7 @@ DeepSeek（JSON 输出模式）
 
 ## 已知限制
 
-- 不是实时系统。新消息只有在 WeChatDataAnalysis 快照更新之后，下一次同步才会看到。
+- 不是秒级实时系统：每 5 分钟先刷新 WCDA 快照再同步，因此新消息最多延迟一个同步周期，且刷新依赖 WeChatDataAnalysis 保持运行并保存了可用密钥。
 - 第一版不做图片 OCR、视频、表情理解；只分析文本、引用、链接、文件标题、位置、带转写文本的语音，以及包含通知关键词的系统消息。
 - AI 会出错：可能漏掉通知、错误判断重要性或解析错时间。务必展开原文核对，尤其是截止时间和地点。
 - 消息被编辑或撤回时会重新分析，但旧通知卡片/已创建的日程**不会自动撤回或更正**，可能保留过时信息。
@@ -229,8 +240,8 @@ node --check src\wechat_notice\web\app.js
 
 测试全部使用合成数据与 Mock HTTP Transport，不访问真实微信数据，也不会消耗 DeepSeek 额度。测试覆盖：
 
-- WeChatDataAnalysis 适配器的只读行为和字段规范化
-- 首次同步、增量同步、消息编辑、失败重试、单次分析预算、自动排程
+- WeChatDataAnalysis 适配器的刷新流程（Mocks）、会话顺序保留和字段规范化；测试不接触真实密钥或真实微信数据
+- 刷新优先、刷新失败不读取旧快照、首次同步、增量同步、消息编辑、失败重试、单次分析预算、自动排程
 - DeepSeek 请求格式、JSON 校验、重试与错误处理
 - 本地日程、`.ics` 导出与全天/提醒处理
 - FastAPI 接口、授权/配置保密、以及浏览器端完整交互流程（另用 Playwright 本地冒烟）
@@ -242,7 +253,7 @@ src/wechat_notice/
   app.py              FastAPI 应用与 REST 接口
   config.py           环境变量与本地配置
   db.py               SQLite schema 与持久化
-  source.py           WeChatDataAnalysis 只读适配器
+  source.py           WeChatDataAnalysis 适配器：刷新快照 + 读取快照
   llm.py              DeepSeek 客户端、提示词与结构化校验
   sync_service.py     增量同步 + 通知提取流程
   scheduler.py        5 分钟调度与单飞同步协调器
@@ -280,4 +291,3 @@ tests/                pytest 测试与合成 fixtures
 ## 免责声明
 
 本项目按“现状”提供，不保证准确性、持续可用性或与任何未来微信版本的兼容性。使用第三方非官方工具读取微信数据可能违反相关平台规则并带来账号风险；是否使用及如何使用由使用者自行判断和承担。本项目不鼓励、也不包含绕过微信安全措施或未授权读取他人数据的功能。
-

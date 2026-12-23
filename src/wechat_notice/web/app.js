@@ -16,6 +16,7 @@ const state = {
   groupsData: null,
   groupFilter: "all",
   groupQuery: "",
+  groupSort: "wechat",
   lastRunKey: undefined,
   pollBusy: false,
   sourceAvailable: null,
@@ -408,14 +409,14 @@ function renderDashboard() {
 
   if (running) {
     dot.className = "live-dot busy";
-    stateText.textContent = sync.current_trigger === "scheduled" ? "定时同步中…" : "正在同步…";
-    subText.textContent = "读取快照并分析待处理消息";
+    stateText.textContent = sync.current_trigger === "scheduled" ? "定时刷新与同步中…" : "正在刷新快照并同步…";
+    subText.textContent = "先刷新 WeChatDataAnalysis 快照，再提取并分析新消息";
     return;
   }
   if (!run) {
     dot.className = "live-dot";
     stateText.textContent = "尚未同步";
-    subText.textContent = "每 5 分钟自动检查一次";
+    subText.textContent = "每 5 分钟自动刷新并同步";
     return;
   }
   const statusMap = { success: "上次同步成功", partial: "上次同步部分完成", failed: "上次同步失败", running: "同步中…" };
@@ -1069,12 +1070,26 @@ function filteredGroups() {
   const data = state.groupsData;
   if (!data) return [];
   const query = state.groupQuery.trim().toLowerCase();
-  return (data.groups || []).filter((group) => {
+  const filtered = (data.groups || []).filter((group) => {
     if (state.groupFilter === "enabled" && !group.enabled) return false;
     if (state.groupFilter === "disabled" && group.enabled) return false;
     if (query && !String(group.name || "").toLowerCase().includes(query)) return false;
     return true;
   });
+  if (state.groupSort === "name") {
+    return filtered.sort((a, b) => {
+      const byName = String(a.name || "").localeCompare(String(b.name || ""), "zh-CN", {
+        numeric: true,
+        sensitivity: "base",
+      });
+      return byName || Number(a.wechat_order || 0) - Number(b.wechat_order || 0);
+    });
+  }
+  // Default: preserve the order WeChatDataAnalysis returns from session.db,
+  // which mirrors the WeChat desktop chat list (pinned first, recent next).
+  return filtered.sort(
+    (a, b) => Number(a.wechat_order ?? 1e9) - Number(b.wechat_order ?? 1e9)
+  );
 }
 
 function renderGroupList() {
@@ -1090,6 +1105,7 @@ function renderGroupList() {
     const firstChar = Array.from(name.trim())[0] || "群";
     const tags = [];
     if (group.is_enterprise_group) tags.push('<span class="group-tag enterprise">企业微信群</span>');
+    if (group.is_top) tags.push('<span class="group-tag pinned">置顶</span>');
     if (group.tracked && group.enabled) tags.push('<span class="group-tag">监控中</span>');
     let metaBits = [];
     if (group.tracked) {
@@ -1100,7 +1116,7 @@ function renderGroupList() {
     } else {
       metaBits.push("尚未读取");
     }
-    return `<div class="group-row ${group.enabled ? "enabled" : ""}">
+    return `<div class="group-row ${group.enabled ? "enabled" : ""}" data-conversation="${escapeHtml(group.conversation_id)}">
       <div class="group-avatar">${escapeHtml(firstChar)}</div>
       <div class="group-info">
         <div class="group-title">${escapeHtml(name)}${tags.join("")}</div>
@@ -1285,8 +1301,12 @@ function renderRuns(runs) {
     const details = run.details || {};
     const notes = Array.isArray(details.notes) ? details.notes : [];
     const tokenTotal = Number(run.prompt_tokens || 0) + Number(run.completion_tokens || 0);
+    const refreshedEvents = Array.isArray(details.snapshot_refreshes)
+      ? details.snapshot_refreshes.reduce((total, item) => total + Number(item.success_count || 0), 0)
+      : 0;
     const parts = [
       `${Number(run.groups_ok || 0)}/${Number(run.groups_total || 0)} 个群`,
+      ...(refreshedEvents ? [`刷新 ${formatNumber(refreshedEvents)} 个数据库`] : []),
       `读取 ${formatNumber(run.messages_fetched)} 条`,
       `新增 ${formatNumber(run.messages_new)} 条`,
       `分析 ${formatNumber(run.analysis_messages)} 条`,
@@ -1458,6 +1478,15 @@ function bindEvents() {
     $$("#groupFilterPills .filter-pill").forEach((button) => button.classList.toggle("active", button === pill));
     renderGroupList();
   });
+  $("#groupSort").addEventListener("change", (event) => {
+    state.groupSort = event.target.value === "name" ? "name" : "wechat";
+    try {
+      window.localStorage.setItem("wechatNotice.groupSort", state.groupSort);
+    } catch (_err) {
+      // private mode / file:// can deny localStorage; the choice still works in-memory.
+    }
+    renderGroupList();
+  });
   $("#accountSelect").addEventListener("change", async (event) => {
     try {
       await api("/api/settings", { method: "PATCH", body: { monitored_account: event.target.value } });
@@ -1493,6 +1522,14 @@ async function init() {
   const now = new Date();
   state.calMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   state.selectedDate = todayKey();
+  try {
+    const savedSort = window.localStorage.getItem("wechatNotice.groupSort");
+    if (savedSort === "name" || savedSort === "wechat") state.groupSort = savedSort;
+  } catch (_err) {
+    // ignore unavailable localStorage
+  }
+  const sortSelect = $("#groupSort");
+  if (sortSelect) sortSelect.value = state.groupSort;
   bindEvents();
   await checkSourceStatus();
   await loadDashboard({ silent: true });

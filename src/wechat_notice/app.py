@@ -97,6 +97,7 @@ def create_app(
     data_source = source or WeChatDataSource(
         config.wcda_base_url,
         timeout=config.wcda_timeout_seconds,
+        refresh_timeout=config.wcda_refresh_timeout_seconds,
         page_size=config.sync_page_size,
     )
     llm_analyzer: Any = analyzer or DeepSeekAnalyzer(
@@ -259,14 +260,22 @@ def create_app(
             for item in database.list_groups()
         }
         groups: list[dict[str, Any]] = []
-        for item in remote:
+        for order_index, item in enumerate(remote):
             local_item = local.get((selected, item.conversation_id))
             groups.append(
                 {
                     "conversation_id": item.conversation_id,
                     "name": item.name,
                     "is_enterprise_group": bool(item.is_enterprise_group),
-                    "last_message_time": int(item.last_message_time),
+                    # This is the display label returned by WeChatDataAnalysis
+                    # (for example "19:48", "昨天"); it is not used for sorting.
+                    "last_message_time": str(item.last_message_time),
+                    # Preserve WeChatDataAnalysis's session.db order, which
+                    # matches the WeChat desktop chat list (pinned first, then
+                    # most recent activity). The browser can optionally sort
+                    # by name instead.
+                    "wechat_order": order_index,
+                    "is_top": bool(item.is_top),
                     "enabled": bool(local_item and local_item["enabled"]),
                     "tracked": bool(local_item),
                     "group_id": int(local_item["id"]) if local_item else None,
@@ -476,4 +485,3 @@ def create_app(
             return FileResponse(WEB_DIR / "index.html")
 
     return app
-

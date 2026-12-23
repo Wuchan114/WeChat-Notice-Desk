@@ -107,6 +107,17 @@ def test_first_sync_extracts_notices_then_second_sync_is_idempotent(
     analyzed = fake_analyzer.calls[0]
     assert analyzed["group_name"] == "测试通知群"
     assert len(analyzed["messages"]) == 5
+    assert fake_source.refresh_calls == ["acct-1"]
+    assert fake_source.events[0] == ("refresh", "acct-1")
+    assert all(kind == "fetch" for kind, _ in fake_source.events[1:])
+    assert run["details"]["snapshot_refreshes"] == [
+        {
+            "status": "refreshed",
+            "success_count": 20,
+            "total_databases": 20,
+            "diagnostic_warning_count": 0,
+        }
+    ]
     assert db.pending_message_count() == 0
 
     with db.connect() as conn:
@@ -149,6 +160,7 @@ def test_first_sync_extracts_notices_then_second_sync_is_idempotent(
     assert run2["notices_created"] == 0
     assert len(fake_analyzer.calls) == 1
     assert len(db.list_notices()) == 2
+    assert fake_source.refresh_calls == ["acct-1", "acct-1"]
     group = db.get_group(group_id)
     assert group["cursor_ts"] == NOW - 3940
     assert group["last_sync_status"] == "ok"
@@ -196,6 +208,88 @@ def test_sync_without_enabled_groups_is_a_clean_noop(sync_service: SyncService, 
     assert run["notices_created"] == 0
     assert any("还没有启用任何群" in note for note in run["details"]["notes"])
     assert db.get_counts()["notices_total"] == 0
+
+
+def test_sync_refreshes_snapshot_before_fetch_and_skips_stale_snapshot_on_refresh_failure(
+    sync_service: SyncService,
+    db: Database,
+    fake_source: FakeSource,
+    fake_analyzer: FakeAnalyzer,
+):
+    from wechat_notice.source import SourceError
+
+    group_id = _enable(db)
+    fake_source.add_group("12345@chatroom", "测试通知群")
+    fake_source.add_messages("12345@chatroom", [wcda_message(1, "旧快照里的消息", NOW - 50)])
+    fake_source.refresh_error = SourceError("WeChatDataAnalysis 尚未保存该账号的数据库密钥")
+
+    failed = sync_service.run_sync("manual", now_epoch=NOW)
+    assert failed["status"] == "failed"
+    assert failed["groups_total"] == 1
+    assert failed["groups_ok"] == 0
+    assert failed["groups_failed"] == 1
+    assert failed["messages_fetched"] == 0
+    assert failed["messages_new"] == 0
+    assert failed["notices_created"] == 0
+    assert fake_source.refresh_calls == ["acct-1"]
+    assert fake_source.fetch_calls == []  # never read the stale snapshot
+    assert fake_analyzer.calls == []
+    assert failed["details"]["snapshot_errors"] == [
+        {"account_id": "acct-1", "error": "WeChatDataAnalysis 尚未保存该账号的数据库密钥"}
+    ]
+    assert failed["details"]["snapshot_refreshes"] == []
+    assert any("刷新微信快照失败" in note for note in failed["details"]["notes"])
+    group = db.get_group(group_id)
+    assert group["last_sync_status"] == "error"
+    assert "刷新微信快照失败" in group["last_sync_error"]
+    assert db.pending_message_count() == 0
+
+    # Once the companion tool can refresh again, the next attempt works.
+    fake_source.refresh_error = None
+    recovered = sync_service.run_sync("manual", now_epoch=NOW)
+    assert recovered["status"] == "success"
+    assert recovered["messages_new"] == 1
+    assert recovered["notices_created"] == 1
+    assert fake_source.refresh_calls == ["acct-1", "acct-1"]
+    assert fake_source.events[-2:] == [
+        ("refresh", "acct-1"),
+        ("fetch", "12345@chatroom"),
+    ]
+    assert db.get_group(group_id)["last_sync_status"] == "ok"
+
+
+def test_partial_refresh_failure_only_skips_affected_account(
+    tmp_path, fake_source: FakeSource, fake_analyzer: FakeAnalyzer
+):
+    from wechat_notice.source import SourceError
+
+    config = make_config(tmp_path)
+    db = Database(config.db_path)
+    calendar = CalendarService(db, config.tz)
+    service = SyncService(db=db, source=fake_source, analyzer=fake_analyzer, calendar=calendar, config=config)
+    fake_source.accounts.append({"id": "acct-2", "label": "第二账号", "is_default": False})
+    db.upsert_group(account_id="acct-1", conversation_id="ok@chatroom", name="正常群", enabled=True)
+    db.upsert_group(account_id="acct-2", conversation_id="bad@chatroom", name="刷新失败群", enabled=True)
+    fake_source.add_group("ok@chatroom", "正常群", account_id="acct-1")
+    fake_source.add_group("bad@chatroom", "刷新失败群", account_id="acct-2")
+    fake_source.add_messages("ok@chatroom", [wcda_message(1, "正常群消息", NOW - 10)], account_id="acct-1")
+    fake_source.add_messages("bad@chatroom", [wcda_message(2, "不应读取的旧快照消息", NOW - 10)], account_id="acct-2")
+    fake_source.refresh_errors["acct-2"] = SourceError("该账号未保存密钥")
+
+    run = service.run_sync("manual", now_epoch=NOW)
+    assert run["status"] == "partial"
+    assert run["groups_total"] == 2
+    assert run["groups_ok"] == 1
+    assert run["groups_failed"] == 1
+    assert fake_source.refresh_calls == ["acct-1", "acct-2"]
+    assert [call["conversation_id"] for call in fake_source.fetch_calls] == ["ok@chatroom"]
+    assert run["messages_fetched"] == 1
+    assert run["notices_created"] == 1
+    assert len(run["details"]["snapshot_refreshes"]) == 1
+    assert len(run["details"]["snapshot_errors"]) == 1
+    with db.connect() as conn:
+        texts = [row["text"] for row in conn.execute("SELECT text FROM raw_messages").fetchall()]
+    assert texts == ["正常群消息"]
 
 
 def test_one_bad_group_produces_partial_result_and_good_group_still_analyzed(
@@ -414,4 +508,3 @@ def test_first_sync_does_not_pull_messages_older_than_backfill_window(
     with db.connect() as conn:
         texts = [row["text"] for row in conn.execute("SELECT text FROM raw_messages").fetchall()]
     assert texts == ["最近的消息"]
-

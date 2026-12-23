@@ -88,7 +88,7 @@
           <div class="topbar-actions">
             <div class="sync-copy">
               <div class="sync-line"><span class="live-dot" id="syncDot"></span><span id="syncStateText">正在读取状态…</span></div>
-              <div class="sync-sub" id="syncSubText">—</div>
+              <div class="sync-sub" id="syncSubText">每 5 分钟自动刷新并同步</div>
             </div>
             <button class="btn btn-primary sync-btn" id="btnSync" type="button">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 10-2.3 5.7M20 5v6h-6"/></svg>
@@ -100,21 +100,6 @@
         <div class="content">
           <!-- ============================== INBOX ============================== -->
           <section class="page active" id="page-inbox" data-page-name="inbox">
-            <div class="brief-card">
-              <div class="brief-copy">
-                <div class="brief-kicker">TODAY'S BRIEF</div>
-                <h2>重要的事，<br /><em>不该埋在未读里。</em></h2>
-                <p>从你指定的微信群里，提炼真正需要知道和去做的事。</p>
-              </div>
-              <div class="brief-art" aria-hidden="true">
-                <div class="art-ring ring-a"></div>
-                <div class="art-ring ring-b"></div>
-                <div class="art-card art-card-one"><span></span><span></span><span></span></div>
-                <div class="art-card art-card-two"><i></i><span></span><span></span></div>
-                <div class="art-spark">✦</div>
-              </div>
-            </div>
-
             <div class="stat-grid">
               <div class="stat-card accent-high">
                 <div class="stat-label"><span class="stat-dot"></span>高重要 · 待处理</div>
@@ -205,7 +190,6 @@
           <section class="page" id="page-calendar" data-page-name="calendar">
             <div class="page-intro">
               <div>
-                <h2>把通知里的安排，放进看得见的日历。</h2>
                 <p>手动添加的事项和从通知一键加入的日程都会保存在本机。</p>
               </div>
               <div class="intro-actions">
@@ -271,7 +255,6 @@
           <section class="page" id="page-groups" data-page-name="groups">
             <div class="page-intro">
               <div>
-                <h2>只让重要的群，进入你的通知台。</h2>
                 <p>只有打开的群会被读取、分析和展示。其他聊天不会进入本应用。</p>
               </div>
               <div class="intro-actions">
@@ -307,10 +290,19 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
                 <input id="searchGroups" type="search" placeholder="搜索群名称…" autocomplete="off" />
               </div>
-              <div class="filter-pills compact" id="groupFilterPills">
-                <button type="button" class="filter-pill active" data-group-filter="all">全部</button>
-                <button type="button" class="filter-pill" data-group-filter="enabled">已启用</button>
-                <button type="button" class="filter-pill" data-group-filter="disabled">未启用</button>
+              <div class="toolbar-controls">
+                <div class="filter-pills compact" id="groupFilterPills">
+                  <button type="button" class="filter-pill active" data-group-filter="all">全部</button>
+                  <button type="button" class="filter-pill" data-group-filter="enabled">已启用</button>
+                  <button type="button" class="filter-pill" data-group-filter="disabled">未启用</button>
+                </div>
+                <label class="sort-control" for="groupSort">
+                  <span>排列</span>
+                  <select id="groupSort" class="select" aria-label="群组排序方式">
+                    <option value="wechat">微信顺序</option>
+                    <option value="name">按名称</option>
+                  </select>
+                </label>
               </div>
             </div>
             <div class="group-list" id="groupList">
@@ -429,7 +421,7 @@
                   <h3>数据，默认只留在<br />你的电脑。</h3>
                   <ul>
                     <li>只读取你在本应用中启用的群。</li>
-                    <li>不接触微信进程、密钥或加密数据库；只调用 WeChatDataAnalysis 的本地只读接口。</li>
+                    <li>不扫描微信进程或自行提取密钥；同步前只短暂转交 WeChatDataAnalysis 已保存的密钥，让它刷新快照。</li>
                     <li>DeepSeek 只收到用于分析的必要消息片段。</li>
                     <li>API Key 与分析结果不在 Git 跟踪范围内。</li>
                   </ul>
@@ -440,8 +432,8 @@
                 </div>
                 <div class="help-card">
                   <h4>关于快照同步</h4>
-                  <p>本应用不会触发重新解密。每 5 分钟同步读取的是 WeChatDataAnalysis 已生成的最新明文快照；如果那边没有更新，这里也不会出现新消息。</p>
-                  <p>需要更新时，请先在 WeChatDataAnalysis 中重新解密或刷新快照，再等待本应用下一次同步，或点击“立即同步”。</p>
+                  <p>每次同步都会先调用 WeChatDataAnalysis 的现有解密能力刷新明文快照，再读取最新消息并交给 DeepSeek 分析。</p>
+                  <p>这一步使用 WeChatDataAnalysis 已保存的数据库密钥；如果密钥失效或原工具未运行，刷新会失败。本应用不会自行扫描内存或提取密钥。</p>
                 </div>
                 <div class="help-card">
                   <h4>AI 结果需要核对</h4>

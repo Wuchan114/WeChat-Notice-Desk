@@ -354,6 +354,27 @@ def test_source_failure_maps_to_502_and_empty_sync_is_400(api_env):
     assert status.json()["available"] is True  # health endpoint still responds in this fake
 
 
+def test_available_groups_expose_wechat_order_and_pinned_flag(api_env):
+    client, _app, _config, source, _analyzer = api_env
+    # Deliberately neither alphabetical nor ordered by recency; the fake (like
+    # the real adapter) returns sessions in WeChatDataAnalysis/API order.
+    source.add_group("z-pinned@chatroom", "Z 置顶群", is_top=True)
+    source.add_group("a-latest@chatroom", "A 最新群")
+    source.add_group("m-older@chatroom", "M 较早群")
+    payload = client.get("/api/groups/available").json()
+    items = payload["groups"]
+    assert [item["conversation_id"] for item in items] == [
+        "z-pinned@chatroom",
+        "a-latest@chatroom",
+        "m-older@chatroom",
+    ]
+    assert [item["wechat_order"] for item in items] == [0, 1, 2]
+    assert [item["is_top"] for item in items] == [True, False, False]
+    assert all(isinstance(item["last_message_time"], str) for item in items)
+    # The backend keeps WeChat order; it does not re-sort by name.
+    assert [item["name"] for item in items] != sorted(item["name"] for item in items)
+
+
 def test_validation_errors_and_unknown_api_paths(api_env):
     client, _app, _config, _source, _analyzer = api_env
     assert client.post("/api/groups", json={"account_id": "", "conversation_id": "x", "name": "x"}).status_code == 422

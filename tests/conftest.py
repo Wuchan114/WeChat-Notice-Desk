@@ -83,6 +83,10 @@ class FakeSource:
         self.fail_conversations: set[str] = set()
         self.fail_list_groups = False
         self.fetch_calls: list[dict[str, Any]] = []
+        self.refresh_calls: list[str] = []
+        self.refresh_error: Exception | None = None
+        self.refresh_errors: dict[str, Exception] = {}
+        self.events: list[tuple[str, str]] = []
         self.closed = False
 
     def close(self) -> None:
@@ -110,17 +114,43 @@ class FakeSource:
                     conversation_id=group["conversation_id"],
                     name=group["name"],
                     is_enterprise_group=bool(group.get("is_enterprise_group")),
-                    last_message_time=int(group.get("last_message_time") or 0),
+                    last_message_time=str(group.get("last_message_time") or ""),
+                    is_top=bool(group.get("is_top")),
                 )
             )
         return result
 
-    def add_group(self, conversation_id: str, name: str, *, account_id: str = "acct-1") -> None:
+    def refresh_snapshot(self, account_id: str):
+        from wechat_notice.source import SnapshotRefreshResult, SourceError
+
+        self.refresh_calls.append(account_id)
+        self.events.append(("refresh", account_id))
+        error = self.refresh_errors.get(account_id) or self.refresh_error
+        if error is not None:
+            if isinstance(error, SourceError):
+                raise error
+            raise SourceError(str(error)) from error
+        return SnapshotRefreshResult(
+            status="refreshed",
+            total_databases=20,
+            success_count=20,
+            failure_count=0,
+        )
+
+    def add_group(
+        self,
+        conversation_id: str,
+        name: str,
+        *,
+        account_id: str = "acct-1",
+        is_top: bool = False,
+    ) -> None:
         self.groups[(account_id, conversation_id)] = {
             "conversation_id": conversation_id,
             "name": name,
             "is_enterprise_group": False,
             "last_message_time": 0,
+            "is_top": is_top,
         }
         self.messages.setdefault((account_id, conversation_id), [])
 
@@ -151,6 +181,7 @@ class FakeSource:
                 "order": order,
             }
         )
+        self.events.append(("fetch", conversation_id))
         if conversation_id in self.fail_conversations:
             raise SourceError("该群读取失败（测试）")
         all_messages = list(self.messages.get((account_id, conversation_id), []))

@@ -66,6 +66,8 @@ class SyncService:
             "notes": [],
             "group_errors": [],
             "analysis_errors": [],
+            "snapshot_refreshes": [],
+            "snapshot_errors": [],
             "auto_scheduled": 0,
         }
         status = "success"
@@ -77,7 +79,29 @@ class SyncService:
             if not groups:
                 details["notes"].append("还没有启用任何群。请先在「群组」页选择要读取的群。")
 
+            refresh_failures: dict[str, str] = {}
+            if groups:
+                refresh_failures = self._refresh_snapshots(groups, details=details)
+
             for group in groups:
+                refresh_error = refresh_failures.get(str(group["account_id"]))
+                if refresh_error:
+                    counters["groups_failed"] += 1
+                    message = f"刷新微信快照失败，未读取消息：{refresh_error}"[:500]
+                    details["group_errors"].append(
+                        {
+                            "group_id": group["id"],
+                            "group_name": group.get("name") or "",
+                            "error": message,
+                        }
+                    )
+                    self.db.update_group_sync(
+                        int(group["id"]),
+                        cursor_ts=group.get("cursor_ts"),
+                        status="error",
+                        error=message,
+                    )
+                    continue
                 try:
                     stats = self._sync_group(group, now=now, details=details)
                     counters["groups_ok"] += 1
@@ -112,7 +136,7 @@ class SyncService:
                     )
                     logger.exception("group sync crashed group_id=%s", group["id"])
 
-            if groups:
+            if groups and counters["groups_ok"] > 0:
                 analysis_stats, analysis_skipped, analysis_errors = self._analyze_pending(
                     details=details
                 )
@@ -156,7 +180,10 @@ class SyncService:
 
         error_text = ""
         if status == "failed":
-            error_text = "同步失败，请检查 WeChatDataAnalysis 是否运行以及群组是否有效。"
+            error_text = (
+                "同步失败，请检查 WeChatDataAnalysis 是否运行、是否已保存该账号的数据库密钥，"
+                "以及群组是否有效。"
+            )
         elif status == "partial":
             error_text = "部分内容同步或分析失败，请查看本次同步详情。"
         self.db.finish_sync_run(
@@ -170,6 +197,58 @@ class SyncService:
         return self.db.latest_sync_run() or {"id": run_id, "status": status}
 
     # ------------------------------------------------------------- snapshot pull
+    def _refresh_snapshots(
+        self, groups: list[dict[str, Any]], *, details: dict[str, Any]
+    ) -> dict[str, str]:
+        """Refresh each account's snapshot once before any message is read."""
+
+        failed: dict[str, str] = {}
+        account_ids = sorted({str(group["account_id"]) for group in groups})
+        for account_id in account_ids:
+            try:
+                result = self.source.refresh_snapshot(account_id)
+            except SourceError as exc:
+                message = str(exc)[:400]
+                failed[account_id] = message
+                details["snapshot_errors"].append({"account_id": account_id, "error": message})
+                details["notes"].append(f"刷新微信快照失败：{message}")
+                logger.warning(
+                    "snapshot refresh failed account=%s error_type=%s",
+                    account_id,
+                    type(exc).__name__,
+                )
+                continue
+            except Exception as exc:  # defensive boundary
+                message = f"刷新微信快照时出现内部错误（{type(exc).__name__}）"
+                failed[account_id] = message
+                details["snapshot_errors"].append({"account_id": account_id, "error": message})
+                details["notes"].append(message)
+                logger.exception("snapshot refresh crashed account=%s", account_id)
+                continue
+            success_count = int(getattr(result, "success_count", 0) or 0)
+            total_databases = int(getattr(result, "total_databases", 0) or 0)
+            warning_count = int(getattr(result, "diagnostic_warning_count", 0) or 0)
+            details["snapshot_refreshes"].append(
+                {
+                    "status": str(getattr(result, "status", "refreshed") or "refreshed"),
+                    "success_count": success_count,
+                    "total_databases": total_databases,
+                    "diagnostic_warning_count": warning_count,
+                }
+            )
+            logger.info(
+                "snapshot refreshed account=%s databases=%s/%s warnings=%s",
+                account_id,
+                success_count,
+                total_databases,
+                warning_count,
+            )
+            if warning_count > 0:
+                details["notes"].append(
+                    f"快照已刷新，但 WeChatDataAnalysis 报告了 {warning_count} 条诊断告警。"
+                )
+        return failed
+
     def _sync_group(
         self, group: dict[str, Any], *, now: int, details: dict[str, Any]
     ) -> dict[str, int]:

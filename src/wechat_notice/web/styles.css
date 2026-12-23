@@ -804,10 +804,10 @@
 
   .page-intro {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
     gap: 24px;
-    margin-bottom: 26px;
+    margin-bottom: 22px;
   }
   .page-intro h2 {
     margin: 0 0 9px;
@@ -1104,7 +1104,7 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 13px;
-    margin-top: 16px;
+    margin-top: 0;
   }
   .stat-card {
     position: relative;
@@ -1992,6 +1992,31 @@
     gap: 14px;
     margin-bottom: 15px;
   }
+  .toolbar-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .sort-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #7d897f;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .sort-control .select {
+    width: auto;
+    min-width: 112px;
+    min-height: 35px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    background-color: rgba(255, 254, 250, 0.56);
+    border-color: rgba(22, 39, 31, 0.1);
+    border-radius: 99px;
+    font-size: 12px;
+  }
   .group-list {
     display: flex;
     flex-direction: column;
@@ -2067,6 +2092,10 @@
   .group-tag.enterprise {
     color: #466683;
     background: #e7eff5;
+  }
+  .group-tag.pinned {
+    color: #8a6425;
+    background: #f6ecd7;
   }
   .group-meta {
     display: flex;

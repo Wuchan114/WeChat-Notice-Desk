@@ -64,6 +64,7 @@ class AppConfig:
     app_host: str = "127.0.0.1"
     app_port: int = 8765
     wcda_timeout_seconds: float = 60.0
+    wcda_refresh_timeout_seconds: float = 600.0
 
     @property
     def db_path(self) -> Path:
@@ -142,4 +143,7 @@ class AppConfig:
             app_host=str(os.environ.get("APP_HOST", "127.0.0.1") or "127.0.0.1"),
             app_port=_env_int("APP_PORT", 8765, minimum=1),
             wcda_timeout_seconds=_env_float("WCDA_TIMEOUT_SECONDS", 60.0, minimum=2.0),
+            wcda_refresh_timeout_seconds=_env_float(
+                "WCDA_REFRESH_TIMEOUT_SECONDS", 600.0, minimum=30.0
+            ),
         )
