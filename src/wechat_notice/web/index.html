@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#11281f" />
+    <title>群通知助手 · 本地通知台</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 44 44" fill="none">
+              <rect x="6" y="10" width="32" height="24" rx="8" stroke="currentColor" stroke-width="2.4"/>
+              <path d="M10 16l12 9 12-9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M31 6l1.4 3.6L36 11l-3.6 1.4L31 16l-1.4-3.6L26 11l3.6-1.4L31 6z" fill="currentColor"/>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-name">群通知助手</div>
+            <div class="brand-sub">LOCAL NOTICE DESK</div>
+          </div>
+        </div>
+
+        <nav class="side-nav" aria-label="主导航">
+          <button class="nav-item active" data-page="inbox" type="button">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 016.5 4h11A2.5 2.5 0 0120 6.5v9a2.5 2.5 0 01-2.5 2.5H12l-4.5 3v-3A2.5 2.5 0 015 15.5v-9z"/><path d="M8 9h8M8 12.5h5"/></svg>
+            </span>
+            <span>通知收件箱</span>
+            <span class="nav-badge" id="navHighBadge" hidden></span>
+          </button>
+          <button class="nav-item" data-page="calendar" type="button">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M7.5 3v4M16.5 3v4M3.5 9.5h17M8 13.5h2M14 13.5h2M8 17h2"/></svg>
+            </span>
+            <span>日程</span>
+          </button>
+          <button class="nav-item" data-page="groups" type="button">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3"/><circle cx="17" cy="9.5" r="2.3"/><path d="M3.5 19c.3-3.2 2.5-5 5.5-5s5.2 1.8 5.5 5M14.5 14.2c2.9-.4 5.1 1.2 6 4.3"/></svg>
+            </span>
+            <span>群组</span>
+            <span class="nav-count" id="navGroupCount"></span>
+          </button>
+          <button class="nav-item" data-page="settings" type="button">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M4 12h4M12 12h8"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/><circle cx="10" cy="12" r="2"/></svg>
+            </span>
+            <span>设置</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-foot">
+          <div class="side-status-card">
+            <div class="side-status-title">运行状态</div>
+            <div class="side-status-row">
+              <span class="status-dot" id="sideSourceDot"></span>
+              <span>微信数据源</span>
+              <span class="side-status-value" id="sideSourceText">检查中</span>
+            </div>
+            <div class="side-status-row">
+              <span class="status-dot" id="sideLlmDot"></span>
+              <span>DeepSeek</span>
+              <span class="side-status-value" id="sideLlmText">检查中</span>
+            </div>
+          </div>
+          <div class="sidebar-note">所有数据默认留在本机。<br />只整理你主动选择的通知群。</div>
+          <div class="sidebar-version" id="sideVersion">v0.1.0</div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <div class="topbar-title">
+            <button class="mobile-menu" id="mobileMenuBtn" aria-label="打开导航" type="button">
+              <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+            </button>
+            <div>
+              <div class="eyebrow" id="pageEyebrow">INBOX</div>
+              <h1 id="pageTitle">通知收件箱</h1>
+            </div>
+          </div>
+          <div class="topbar-actions">
+            <div class="sync-copy">
+              <div class="sync-line"><span class="live-dot" id="syncDot"></span><span id="syncStateText">正在读取状态…</span></div>
+              <div class="sync-sub" id="syncSubText">—</div>
+            </div>
+            <button class="btn btn-primary sync-btn" id="btnSync" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 10-2.3 5.7M20 5v6h-6"/></svg>
+              <span id="btnSyncLabel">立即同步</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="content">
+          <!-- ============================== INBOX ============================== -->
+          <section class="page active" id="page-inbox" data-page-name="inbox">
+            <div class="brief-card">
+              <div class="brief-copy">
+                <div class="brief-kicker">TODAY'S BRIEF</div>
+                <h2>重要的事，<br /><em>不该埋在未读里。</em></h2>
+                <p>从你指定的微信群里，提炼真正需要知道和去做的事。</p>
+              </div>
+              <div class="brief-art" aria-hidden="true">
+                <div class="art-ring ring-a"></div>
+                <div class="art-ring ring-b"></div>
+                <div class="art-card art-card-one"><span></span><span></span><span></span></div>
+                <div class="art-card art-card-two"><i></i><span></span><span></span></div>
+                <div class="art-spark">✦</div>
+              </div>
+            </div>
+
+            <div class="stat-grid">
+              <div class="stat-card accent-high">
+                <div class="stat-label"><span class="stat-dot"></span>高重要 · 待处理</div>
+                <div class="stat-value" id="statHigh">—</div>
+                <div class="stat-note">最先看这些</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label"><span class="stat-dot soft"></span>全部待处理</div>
+                <div class="stat-value" id="statNew">—</div>
+                <div class="stat-note">来自你关注的群</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label"><span class="stat-dot blue"></span>待分析消息</div>
+                <div class="stat-value" id="statPending">—</div>
+                <div class="stat-note">下次同步时交给 DeepSeek</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label"><span class="stat-dot gold"></span>接下来的日程</div>
+                <div class="stat-value" id="statEvents">—</div>
+                <div class="stat-note">本地日历中的安排</div>
+              </div>
+            </div>
+
+            <div class="callout callout-llm" id="llmNotice" hidden>
+              <div class="callout-icon">✦</div>
+              <div class="callout-body">
+                <strong>还没连接 DeepSeek</strong>
+                <span>消息可以正常同步，但暂时不会生成摘要和分类。填写 API Key 后即可开始分析。</span>
+              </div>
+              <button class="btn btn-ink btn-small" type="button" data-goto="settings">去配置</button>
+            </div>
+            <div class="callout callout-sync" id="staleNotice" hidden>
+              <div class="callout-icon">↻</div>
+              <div class="callout-body">
+                <strong>还没有启用任何群组</strong>
+                <span>先在「群组」里勾选你希望读取的通知群，再点右上角的“立即同步”。</span>
+              </div>
+              <button class="btn btn-ink btn-small" type="button" data-goto="groups">选择群组</button>
+            </div>
+
+            <div class="section-heading">
+              <div>
+                <h2>通知流</h2>
+                <p>AI 整理的结果只是建议，重要时间请展开原文核对。</p>
+              </div>
+              <button class="icon-text-btn" id="btnRefreshNotices" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 10-2.3 5.7M20 5v6h-6"/></svg>
+                刷新
+              </button>
+            </div>
+
+            <div class="filter-bar">
+              <div class="filter-pills" id="statusPills" role="group" aria-label="处理状态">
+                <button type="button" class="filter-pill active" data-status="new">待处理</button>
+                <button type="button" class="filter-pill" data-status="">全部</button>
+                <button type="button" class="filter-pill" data-status="done">已完成</button>
+                <button type="button" class="filter-pill" data-status="dismissed">已忽略</button>
+              </div>
+              <div class="filter-tools">
+                <div class="search-field">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+                  <input id="searchNotices" type="search" placeholder="搜索摘要或行动项…" autocomplete="off" />
+                </div>
+                <select id="filterImportance" class="select" aria-label="重要性">
+                  <option value="">重要程度</option>
+                  <option value="high">高重要</option>
+                  <option value="medium">中重要</option>
+                  <option value="low">低重要</option>
+                </select>
+                <select id="filterCategory" class="select" aria-label="通知类型">
+                  <option value="">全部类型</option>
+                  <option value="deadline">截止待办</option>
+                  <option value="event">会议活动</option>
+                  <option value="announcement">公告提醒</option>
+                  <option value="opportunity">机会资源</option>
+                  <option value="info">一般资讯</option>
+                  <option value="social">零散约定</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="notice-list" id="noticeList">
+              <div class="loading-block">正在读取通知流…</div>
+            </div>
+          </section>
+
+          <!-- ============================== CALENDAR ============================== -->
+          <section class="page" id="page-calendar" data-page-name="calendar">
+            <div class="page-intro">
+              <div>
+                <h2>把通知里的安排，放进看得见的日历。</h2>
+                <p>手动添加的事项和从通知一键加入的日程都会保存在本机。</p>
+              </div>
+              <div class="intro-actions">
+                <a class="btn btn-ghost" id="btnExportIcs" href="/api/calendar/ics">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 10.5L12 15l4.5-4.5M4 20h16"/></svg>
+                  导出 .ics
+                </a>
+                <button class="btn btn-primary" id="btnNewEvent" type="button">
+                  <span class="btn-plus">＋</span> 新建日程
+                </button>
+              </div>
+            </div>
+
+            <div class="calendar-layout">
+              <div class="calendar-card">
+                <div class="calendar-toolbar">
+                  <div class="cal-nav">
+                    <button class="square-btn" id="calPrev" type="button" aria-label="上个月">
+                      <svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+                    </button>
+                    <h3 id="calMonthLabel">—</h3>
+                    <button class="square-btn" id="calNext" type="button" aria-label="下个月">
+                      <svg viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg>
+                    </button>
+                  </div>
+                  <button class="btn btn-ghost btn-small" id="calToday" type="button">回到今天</button>
+                </div>
+                <div class="weekdays" aria-hidden="true">
+                  <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+                </div>
+                <div class="calendar-grid" id="calendarGrid"></div>
+                <div class="calendar-legend">
+                  <span><i class="legend-dot notice-dot"></i>来自通知</span>
+                  <span><i class="legend-dot manual-dot"></i>手动添加</span>
+                </div>
+              </div>
+
+              <aside class="calendar-side">
+                <div class="side-card day-card">
+                  <div class="side-card-head">
+                    <div>
+                      <div class="side-kicker">SELECTED DAY</div>
+                      <h3 id="selectedDayLabel">—</h3>
+                    </div>
+                    <button class="round-plus" id="btnAddOnDay" type="button" aria-label="在这一天添加日程">＋</button>
+                  </div>
+                  <div id="selectedDayEvents" class="day-events"></div>
+                </div>
+                <div class="side-card">
+                  <div class="side-card-head">
+                    <div>
+                      <div class="side-kicker">UP NEXT</div>
+                      <h3>接下来</h3>
+                    </div>
+                  </div>
+                  <div id="upcomingEvents" class="upcoming-events"></div>
+                </div>
+              </aside>
+            </div>
+          </section>
+
+          <!-- ============================== GROUPS ============================== -->
+          <section class="page" id="page-groups" data-page-name="groups">
+            <div class="page-intro">
+              <div>
+                <h2>只让重要的群，进入你的通知台。</h2>
+                <p>只有打开的群会被读取、分析和展示。其他聊天不会进入本应用。</p>
+              </div>
+              <div class="intro-actions">
+                <select id="accountSelect" class="select account-select" aria-label="微信账号" hidden></select>
+                <button class="btn btn-ghost" id="btnRefreshGroups" type="button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 10-2.3 5.7M20 5v6h-6"/></svg>
+                  刷新群列表
+                </button>
+              </div>
+            </div>
+
+            <div class="callout callout-error" id="sourceAlert" hidden>
+              <div class="callout-icon">!</div>
+              <div class="callout-body">
+                <strong>读不到微信数据源</strong>
+                <span id="sourceAlertText"></span>
+              </div>
+            </div>
+
+            <div class="group-summary-row">
+              <div class="group-summary-item">
+                <span class="group-summary-label">已关注群</span>
+                <strong id="groupEnabledCount">0</strong>
+              </div>
+              <div class="group-summary-item">
+                <span class="group-summary-label">数据源</span>
+                <strong class="mono" id="groupSourceUrl">—</strong>
+              </div>
+              <div class="group-summary-note">首次启用一个群会读取最近几天的消息；之后的同步只抓取新消息和近期可能被修改的消息。</div>
+            </div>
+            <div class="toolbar-row">
+              <div class="search-field wide">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+                <input id="searchGroups" type="search" placeholder="搜索群名称…" autocomplete="off" />
+              </div>
+              <div class="filter-pills compact" id="groupFilterPills">
+                <button type="button" class="filter-pill active" data-group-filter="all">全部</button>
+                <button type="button" class="filter-pill" data-group-filter="enabled">已启用</button>
+                <button type="button" class="filter-pill" data-group-filter="disabled">未启用</button>
+              </div>
+            </div>
+            <div class="group-list" id="groupList">
+              <div class="loading-block">正在读取可用的群聊…</div>
+            </div>
+          </section>
+
+          <!-- ============================== SETTINGS ============================== -->
+          <section class="page" id="page-settings" data-page-name="settings">
+            <div class="settings-layout">
+              <div class="settings-main">
+                <form class="settings-card" id="llmForm">
+                  <div class="settings-card-head">
+                    <div class="settings-icon green">
+                      <svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zM19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"/></svg>
+                    </div>
+                    <div>
+                      <h2>DeepSeek 连接</h2>
+                      <p>用于通知摘要、分类与事项时间提取。只发送少量已选消息片段。</p>
+                    </div>
+                    <span class="config-state" id="llmConfigState">检查中</span>
+                  </div>
+                  <div class="field-grid">
+                    <label class="field span-2">
+                      <span class="field-label">DeepSeek API Key</span>
+                      <div class="secret-row">
+                        <input type="password" id="deepseekKeyInput" placeholder="sk-…" autocomplete="new-password" spellcheck="false" />
+                        <button class="btn btn-ink btn-small" type="submit" id="btnSaveKey">保存到本机</button>
+                      </div>
+                      <span class="field-hint">Key 只保存在本机 <code>data/local.env</code>，不会显示在页面上，也不会进入 Git。未填写时保留原有 Key。</span>
+                    </label>
+                    <div class="field meta-field">
+                      <span class="field-label">当前模型</span>
+                      <div class="static-value" id="settingsModel">deepseek-chat</div>
+                    </div>
+                    <div class="field meta-field">
+                      <span class="field-label">同步周期</span>
+                      <div class="static-value" id="settingsInterval">每 5 分钟</div>
+                    </div>
+                  </div>
+                </form>
+
+                <form class="settings-card" id="preferencesForm">
+                  <div class="settings-card-head">
+                    <div class="settings-icon amber">
+                      <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M4 12h4M12 12h8"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/><circle cx="10" cy="12" r="2"/></svg>
+                    </div>
+                    <div>
+                      <h2>整理偏好</h2>
+                      <p>告诉 AI 什么对你是重要的：它会据此调整重要性和取舍。</p>
+                    </div>
+                  </div>
+                  <label class="field">
+                    <span class="field-label">自由描述你的偏好</span>
+                    <textarea id="preferencesText" rows="3" placeholder="例如：我是研究生，重点关注学术讲座、奖学金申请、组会与实验室通知；社团活动可以降级。"></textarea>
+                  </label>
+                  <div class="field-grid">
+                    <label class="field">
+                      <span class="field-label">高重要关键词</span>
+                      <input type="text" id="highKeywords" placeholder="例如：奖学金、组会、截止、答辩" />
+                    </label>
+                    <label class="field">
+                      <span class="field-label">低优先级关键词</span>
+                      <input type="text" id="lowKeywords" placeholder="例如：拼单、二手、聚餐、投票" />
+                    </label>
+                  </div>
+                  <div class="field-grid three">
+                    <label class="field">
+                      <span class="field-label">首次回看天数</span>
+                      <div class="input-with-suffix"><input type="number" id="backfillDays" min="1" max="90" step="1" /><span>天</span></div>
+                      <span class="field-hint">仅对尚未同步过的新群生效。</span>
+                    </label>
+                    <label class="field">
+                      <span class="field-label">默认日历提醒</span>
+                      <div class="input-with-suffix"><input type="number" id="reminderMinutes" min="0" max="43200" step="1" /><span>分钟前</span></div>
+                      <span class="field-hint">写入导出日历的提醒，0 表示关闭。</span>
+                    </label>
+                    <label class="field toggle-field">
+                      <span class="field-label">自动加入日程</span>
+                      <span class="toggle-row">
+                        <input type="checkbox" id="autoAddEvents" class="switch-input" />
+                        <span class="switch-ui" aria-hidden="true"></span>
+                        <span class="toggle-text">高置信度事项自动建日程</span>
+                      </span>
+                      <span class="field-hint">默认关闭。仅对有时间且置信度达标的通知生效。</span>
+                    </label>
+                  </div>
+                  <label class="field confidence-field" id="confidenceField">
+                    <span class="field-label">自动加入的最低置信度 <b id="confidenceValue">80%</b></span>
+                    <input type="range" id="autoAddConfidence" min="0.5" max="1" step="0.05" value="0.8" />
+                  </label>
+                  <div class="form-actions">
+                    <span class="save-note" id="saveNote">修改后请保存</span>
+                    <button class="btn btn-primary" type="submit" id="btnSaveSettings">保存偏好</button>
+                  </div>
+                </form>
+
+                <div class="settings-card">
+                  <div class="settings-card-head">
+                    <div class="settings-icon blue">
+                      <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0113.7-5.7L20 8.5M20 4v5h-5M20 12a8 8 0 01-13.7 5.7L4 15.5M4 20v-5h5"/></svg>
+                    </div>
+                    <div>
+                      <h2>最近同步记录</h2>
+                      <p>每次手动或定时同步的过程都会留在这里。</p>
+                    </div>
+                    <button class="icon-text-btn" id="btnRefreshRuns" type="button">刷新</button>
+                  </div>
+                  <div id="syncRuns" class="runs-list"><div class="loading-block small">加载中…</div></div>
+                </div>
+              </div>
+
+              <aside class="settings-side">
+                <div class="privacy-card">
+                  <div class="privacy-kicker">LOCAL FIRST</div>
+                  <h3>数据，默认只留在<br />你的电脑。</h3>
+                  <ul>
+                    <li>只读取你在本应用中启用的群。</li>
+                    <li>不接触微信进程、密钥或加密数据库；只调用 WeChatDataAnalysis 的本地只读接口。</li>
+                    <li>DeepSeek 只收到用于分析的必要消息片段。</li>
+                    <li>API Key 与分析结果不在 Git 跟踪范围内。</li>
+                  </ul>
+                  <div class="privacy-badge">
+                    <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.4-2.7 8-7 10-4.3-2-7-5.6-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+                    本地存储 · 可随时停止
+                  </div>
+                </div>
+                <div class="help-card">
+                  <h4>关于快照同步</h4>
+                  <p>本应用不会触发重新解密。每 5 分钟同步读取的是 WeChatDataAnalysis 已生成的最新明文快照；如果那边没有更新，这里也不会出现新消息。</p>
+                  <p>需要更新时，请先在 WeChatDataAnalysis 中重新解密或刷新快照，再等待本应用下一次同步，或点击“立即同步”。</p>
+                </div>
+                <div class="help-card">
+                  <h4>AI 结果需要核对</h4>
+                  <p>摘要和时间由模型提取，可能遗漏或误判。做决定前，请展开通知卡片里的原文对照。</p>
+                </div>
+              </aside>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <div class="toast-stack" id="toasts" aria-live="polite"></div>
+
+    <!-- Event editor -->
+    <div class="modal-backdrop" id="eventModal" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="eventModalTitle">
+        <div class="modal-head">
+          <div>
+            <div class="eyebrow" id="eventModalEyebrow">NEW EVENT</div>
+            <h2 id="eventModalTitle">新建日程</h2>
+          </div>
+          <button class="modal-close" id="eventModalClose" type="button" aria-label="关闭">×</button>
+        </div>
+        <form id="eventForm">
+          <input type="hidden" id="eventId" />
+          <label class="field">
+            <span class="field-label">标题</span>
+            <input type="text" id="eventTitle" maxlength="300" required placeholder="例如：小组会议" />
+          </label>
+          <label class="toggle-row modal-toggle">
+            <input type="checkbox" id="eventAllDay" class="switch-input" />
+            <span class="switch-ui" aria-hidden="true"></span>
+            <span class="toggle-text">全天日程</span>
+          </label>
+          <div class="field-grid">
+            <label class="field">
+              <span class="field-label">开始</span>
+              <input type="datetime-local" id="eventStart" required />
+            </label>
+            <label class="field">
+              <span class="field-label">结束 <small>全天默认同一天，定时默认加 1 小时</small></span>
+              <input type="datetime-local" id="eventEnd" />
+            </label>
+          </div>
+          <div class="field-grid">
+            <label class="field">
+              <span class="field-label">地点</span>
+              <input type="text" id="eventLocation" maxlength="500" placeholder="可选" />
+            </label>
+            <label class="field">
+              <span class="field-label">提前提醒（分钟）</span>
+              <input type="number" id="eventReminder" min="0" max="43200" step="1" placeholder="60" />
+            </label>
+          </div>
+          <label class="field">
+            <span class="field-label">备注</span>
+            <textarea id="eventDescription" rows="3" maxlength="10000" placeholder="补充链接、联系人或其他说明"></textarea>
+          </label>
+          <div class="modal-actions">
+            <button class="btn btn-danger-ghost" id="btnDeleteEvent" type="button" hidden>删除日程</button>
+            <span class="modal-spacer"></span>
+            <button class="btn btn-ghost" id="btnCancelEvent" type="button">取消</button>
+            <button class="btn btn-primary" type="submit" id="btnSaveEvent">保存日程</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>

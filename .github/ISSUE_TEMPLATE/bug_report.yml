@@ -1,0 +1,48 @@
+name: 缺陷报告
+description: 报告可复现的问题（请勿包含真实聊天记录、群名、密钥或本地数据库）
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先删除所有真实聊天内容、群名、账号 ID、文件路径和 API Key。安全漏洞请按 SECURITY.md 私下报告，不要发在这里。
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么
+      description: 清晰描述现象和期望结果
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 ...
+        2. 点击 ...
+        3. 看到 ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本或提交
+      placeholder: v0.1.0 / commit
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及区域
+      options:
+        - 群组与同步
+        - DeepSeek 分析
+        - 通知收件箱
+        - 日程 / .ics
+        - 设置与安全
+        - 界面 / 其他
+  - type: textarea
+    id: logs
+    attributes:
+      label: 已脱敏的日志或截图
+      description: 请先去掉聊天内容、密钥、账号和路径。没有可不填。
+
