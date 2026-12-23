@@ -40,10 +40,11 @@ def test_health_dashboard_and_frontend_assets_are_served(api_env):
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
     assert health.json()["version"] == "0.1.0"
+    assert health.json()["app"] == "wechat-notice-desk"
 
     root = client.get("/")
     assert root.status_code == 200
-    assert "群通知助手" in root.text
+    assert "WeChat Notice Desk" in root.text
     assert "通知收件箱" in root.text
     js = client.get("/static/app.js")
     assert js.status_code == 200
@@ -53,6 +54,7 @@ def test_health_dashboard_and_frontend_assets_are_served(api_env):
     assert "--paper" in css.text
 
     dashboard = client.get("/api/dashboard").json()
+    assert dashboard["app_name"] == "WeChat Notice Desk"
     assert dashboard["counts"] == {
         "notices_total": 0,
         "notices_new": 0,

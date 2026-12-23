@@ -97,7 +97,7 @@ async function api(path, options = {}) {
   try {
     response = await fetch(path, init);
   } catch (_err) {
-    throw new Error("无法连接本机服务，请确认群通知助手仍在运行。");
+    throw new Error("无法连接本机服务，请确认 WeChat Notice Desk 仍在运行。");
   }
   const contentType = response.headers.get("content-type") || "";
   let payload = null;

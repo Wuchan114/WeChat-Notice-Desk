@@ -1,2 +1,1 @@
-"""Test suite for WeChat Notice Assistant."""
-
+"""Test suite for WeChat Notice Desk."""

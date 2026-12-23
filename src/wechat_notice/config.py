@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv, set_key, unset_key
 
-APP_NAME = "群通知助手"
+APP_NAME = "WeChat Notice Desk"
 LOCAL_ENV_KEY = "DEEPSEEK_API_KEY"
 
 

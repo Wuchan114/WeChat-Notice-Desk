@@ -1,4 +1,4 @@
-# 群通知助手 · WeChat Notice Assistant
+# WeChat Notice Desk
 
 一个本地优先的微信群通知整理工具：通过 [WeChatDataAnalysis](https://github.com/LifeArchiveProject/WeChatDataAnalysis) 的现有能力刷新并读取本机微信明文快照，用 DeepSeek 总结、分类并提取待办与日程，最后整理到本地日历并可导出 `.ics`。
 
@@ -70,8 +70,8 @@ GET  /api/chat/messages?source=decrypted → 读取最新快照
 ### 1. 安装依赖
 
 ```powershell
-git clone <your-repo-url> WeChat-tool
-cd WeChat-tool
+git clone <your-repo-url> WeChat-Notice-Desk
+cd WeChat-Notice-Desk
 uv sync --extra dev
 ```
 
@@ -103,7 +103,7 @@ SYNC_INTERVAL_SECONDS=300
 ### 3. 启动
 
 ```powershell
-uv run wechat-notice
+uv run wechat-notice-desk
 ```
 
 或者：
@@ -116,9 +116,9 @@ uv run wechat-notice
 
 ### 用脚本启动 WeChatDataAnalysis（Windows 源码版）
 
-如果你下载的是 WeChatDataAnalysis 的源码目录（不是它的桌面安装包），本仓库的 `scripts/start_wcda.ps1` 可以一键启动它的本地后端和网页界面，再启动群通知助手即可。
+如果你下载的是 WeChatDataAnalysis 的源码目录（不是它的桌面安装包），本仓库的 `scripts/start_wcda.ps1` 可以一键启动它的本地后端和网页界面，再启动 WeChat Notice Desk 即可。
 
-脚本本身**不包含** WeChatDataAnalysis 的代码，只是启动助手，也不会修改它的代码或停止群通知助手。它需要你先拥有 WCDA 源码及其依赖，且以源码兼容模式启动（不启用 WCDA 的原生实时组件，足够本应用刷新快照和读取消息）。
+脚本本身**不包含** WeChatDataAnalysis 的代码，只是启动助手，也不会修改它的代码或停止 WeChat Notice Desk。它需要你先拥有 WCDA 源码及其依赖，且以源码兼容模式启动（不启用 WCDA 的原生实时组件，足够本应用刷新快照和读取消息）。
 
 ```powershell
 # 在本仓库根目录：自动寻找同级的 WeChatDataAnalysis* 源码目录
@@ -315,7 +315,7 @@ scripts/              Windows 启动 WCDA 的便利脚本（start_wcda.ps1 / .cm
 
 ## 许可
 
-[MIT](LICENSE) © 2026 WeChat Notice Assistant contributors
+[MIT](LICENSE) © 2026 WeChat Notice Desk contributors
 
 ## 免责声明
 

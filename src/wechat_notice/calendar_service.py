@@ -128,7 +128,7 @@ def build_ics(events: list[dict[str, Any]], tz: ZoneInfo) -> bytes:
     """Serialize events to RFC 5545 iCalendar (UTF-8)."""
 
     cal = ICalCalendar()
-    cal.add("prodid", "-//WeChat Notice Assistant//Local Calendar//CN")
+    cal.add("prodid", "-//WeChat Notice Desk//Local Calendar//CN")
     cal.add("version", "2.0")
     cal.add("calscale", "GREGORIAN")
     cal.add("method", "PUBLISH")

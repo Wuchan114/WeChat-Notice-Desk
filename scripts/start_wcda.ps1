@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    启动本地源码版 WeChatDataAnalysis（后端 API + 网页界面），供群通知助手使用。
+    启动本地源码版 WeChatDataAnalysis（后端 API + 网页界面），供 WeChat Notice Desk 使用。
 
 .DESCRIPTION
     这是一个便利脚本，不包含 WeChatDataAnalysis 的源代码，也不是腾讯或
@@ -10,7 +10,7 @@
     脚本以“兼容模式”启动 WeChatDataAnalysis：
       - 后端：python -m uvicorn wechat_decrypt_tool.api:app --lifespan off
       - 前端：npm run dev
-    不启用 WCDA 的原生实时组件；群通知助手只需要 WCDA 的本地 API 和
+    不启用 WCDA 的原生实时组件；WeChat Notice Desk 只需要 WCDA 的本地 API 和
     /api/keys + /api/decrypt 刷新快照能力。
 
 .PARAMETER WcdaPath
@@ -21,7 +21,7 @@
     启动完成后不要自动打开 http://127.0.0.1:3000。
 
 .PARAMETER Stop
-    停止上一次由本脚本启动、且仍在运行的 WCDA 进程。群通知助手自身不会被停止。
+    停止上一次由本脚本启动、且仍在运行的 WCDA 进程。WeChat Notice Desk 自身不会被停止。
 
 .PARAMETER InstallDeps
     当 WCDA 的 .venv 或前端 node_modules 缺失时，尝试用 uv sync / npm install 安装。
@@ -424,10 +424,10 @@ try {
     $stateWritten = $true
 
     Write-Host ""
-    Write-Ok "WeChatDataAnalysis 已启动。现在可以启动群通知助手： uv run wechat-notice"
+    Write-Ok "WeChatDataAnalysis 已启动。现在可以启动 WeChat Notice Desk： uv run wechat-notice-desk"
     Write-Info "WCDA 网页：$frontendUrl    (仍可手动开始检测/重新解密)"
     Write-Info "WCDA API ：$backendBase"
-    Write-Info "提示：本脚本不启用 WCDA 实时组件；群通知助手每次同步会自动调用其解密接口刷新快照。"
+    Write-Info "提示：本脚本不启用 WCDA 实时组件；WeChat Notice Desk 每次同步会自动调用其解密接口刷新快照。"
     Write-Info "按 Ctrl+C 会停止由本脚本启动的后端和前端。如果终端被直接关闭，可运行 .\scripts\start_wcda.ps1 -Stop 清理。"
     Write-Host ""
 

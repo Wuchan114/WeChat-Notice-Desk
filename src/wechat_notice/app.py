@@ -173,7 +173,7 @@ def create_app(
     def health() -> dict[str, Any]:
         return {
             "status": "ok",
-            "app": "wechat-notice-assistant",
+            "app": "wechat-notice-desk",
             "version": __version__,
             "time": utc_now_iso(),
         }
@@ -443,7 +443,7 @@ def create_app(
             content=content,
             media_type="text/calendar; charset=utf-8",
             headers={
-                "Content-Disposition": 'attachment; filename="wechat-notice-schedule.ics"'
+                "Content-Disposition": 'attachment; filename="wechat-notice-desk-schedule.ics"'
             },
         )
 
