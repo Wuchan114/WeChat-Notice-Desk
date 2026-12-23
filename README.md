@@ -114,6 +114,34 @@ uv run wechat-notice
 
 打开 <http://127.0.0.1:8765>。
 
+### 用脚本启动 WeChatDataAnalysis（Windows 源码版）
+
+如果你下载的是 WeChatDataAnalysis 的源码目录（不是它的桌面安装包），本仓库的 `scripts/start_wcda.ps1` 可以一键启动它的本地后端和网页界面，再启动群通知助手即可。
+
+脚本本身**不包含** WeChatDataAnalysis 的代码，只是启动助手，也不会修改它的代码或停止群通知助手。它需要你先拥有 WCDA 源码及其依赖，且以源码兼容模式启动（不启用 WCDA 的原生实时组件，足够本应用刷新快照和读取消息）。
+
+```powershell
+# 在本仓库根目录：自动寻找同级的 WeChatDataAnalysis* 源码目录
+.\scripts\start_wcda.ps1
+
+# 或明确指定 WCDA 源码所在目录
+.\scripts\start_wcda.ps1 -WcdaPath "D:\tools\WeChatDataAnalysis"
+
+# 服务器 / 自动化环境：不自动打开浏览器
+.\scripts\start_wcda.ps1 -NoBrowser
+```
+
+也可以在资源管理器或命令提示符里双击包装脚本 `scripts\start_wcda.cmd`。首次使用如缺少 WCDA 的 `.venv` 或 `frontend\node_modules`，可加 `-InstallDeps` 让脚本尝试运行 `uv sync` 与 `npm install`（需要网络、uv、Node.js）。
+
+启动后：
+
+- WCDA 网页：<http://127.0.0.1:3000>
+- WCDA API：<http://127.0.0.1:10392>
+- 日志：本仓库 `data/wcda/*.log`（不会提交到 Git）
+- 前台按 `Ctrl+C`（或脚本包装窗口结束）会停止由它启动的服务；如果终端被直接关闭，可运行 `.\scripts\start_wcda.ps1 -Stop` 清理。再次运行脚本时如果 WCDA 已在运行，会直接复用并不重复启动。
+
+脚本适用 Windows PowerShell 5.1+。WCDA 的源码目录可以通过 `-WcdaPath`、环境变量 `WCDA_HOME` 指定，或放在本项目同级/`vendor`/`tools` 目录下。
+
 ### 4. 首次使用
 
 1. 确保 WeChatDataAnalysis 正在运行，并且已成功完成过一次解密、保存了数据库密钥。
@@ -261,6 +289,7 @@ src/wechat_notice/
   web/                无构建步骤的静态界面（HTML/CSS/JS）
 tests/                pytest 测试与合成 fixtures
 .github/workflows/    CI
+scripts/              Windows 启动 WCDA 的便利脚本（start_wcda.ps1 / .cmd）
 ```
 
 ### 主要接口
